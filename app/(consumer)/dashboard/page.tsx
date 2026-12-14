@@ -5,6 +5,8 @@ import Link from 'next/link'
 import ExpungeLogo from '@/components/ExpungeLogo'
 import { getUserPlan } from '@/lib/square/subscription'
 import { getSponsoringFirm } from '@/lib/partner/server'
+import AnnouncementBar from '@/components/app/AnnouncementBar'
+import SignOutButton from '@/components/app/SignOutButton'
 
 const STATUS_COLORS: Record<string, string> = {
   analyzing: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/30',
@@ -39,6 +41,7 @@ export default async function DashboardPage() {
   )
 
   if (profile?.role === 'partner') redirect('/partner/dashboard')
+  if (profile?.role === 'admin') redirect('/admin')
 
   // Only this user's own cases.
   const cases = await q<{
@@ -73,6 +76,7 @@ export default async function DashboardPage() {
 
   return (
     <div className="min-h-screen bg-[#F5F5F7] text-[#111827]">
+      <AnnouncementBar />
       {/* Header */}
       <header className="border-b border-[#E5E7EB] px-8 py-4 flex items-center justify-between">
         <Link href="/" className="flex items-center gap-3">
@@ -80,7 +84,8 @@ export default async function DashboardPage() {
         </Link>
         <div className="flex items-center gap-4">
           {!sponsored && !notCovered && <Link href="/billing" className="text-sm text-[#6B7280] hover:text-[#111827] transition">Billing</Link>}
-          <span className="text-[#6B7280] text-sm">{profile?.full_name || user.email}</span>
+          <Link href="/account" className="text-sm text-[#6B7280] hover:text-[#111827] transition">{profile?.full_name || user.email}</Link>
+          <SignOutButton />
           <Link href="/upload" className="bg-[#F97316] hover:bg-[#EA580C] transition px-4 py-2.5 rounded-lg text-sm font-bold text-white">
             + New dispute
           </Link>

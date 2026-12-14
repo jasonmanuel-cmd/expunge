@@ -8,6 +8,8 @@ import { holdsSeat, seatUsage } from '@/lib/partner/firm'
 import { getFirmPlanState } from '@/lib/partner/server'
 import FirmSettingsForm from './FirmSettingsForm'
 import RemoveClientButton from './RemoveClientButton'
+import AnnouncementBar from '@/components/app/AnnouncementBar'
+import SignOutButton from '@/components/app/SignOutButton'
 
 const STATUS_COLORS: Record<string, string> = {
   analyzing: 'text-yellow-400',
@@ -27,6 +29,7 @@ export default async function PartnerDashboardPage() {
     [user.id]
   )
 
+  if (profile?.role === 'admin') redirect('/admin')
   if (profile?.role !== 'partner') redirect('/dashboard')
 
   // Only this firm's own clients, and only their cases.
@@ -70,6 +73,7 @@ export default async function PartnerDashboardPage() {
 
   return (
     <div className="min-h-screen bg-[#F5F5F7] text-[#111827]">
+      <AnnouncementBar />
       <header className="border-b border-[#E5E7EB] px-8 py-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <ExpungeLogo variant="primary" width={160} height={40} />
@@ -77,7 +81,8 @@ export default async function PartnerDashboardPage() {
         </div>
         <div className="flex items-center gap-4">
           {planActive && <Link href="/billing" className="text-sm text-[#6B7280] hover:text-[#111827] transition">Billing</Link>}
-          <span className="text-[#6B7280] text-sm">{firmName || profile?.full_name || user.email}</span>
+          <Link href="/account" className="text-[#6B7280] hover:text-[#111827] transition text-sm">{firmName || profile?.full_name || user.email}</Link>
+          <SignOutButton />
         </div>
       </header>
 

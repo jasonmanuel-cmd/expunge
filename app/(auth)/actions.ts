@@ -1,6 +1,6 @@
 'use server'
 
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import {
   appUrl,
   createLinkToken,
@@ -16,6 +16,9 @@ import {
   type RegisterInput,
 } from '@/lib/auth-flows'
 import { canSendAuthEmail, sendConfirmEmail, sendPasswordResetEmail } from '@/lib/email'
+import { checkPhoneCode, phoneVerificationEnabled, sendPhoneCode } from '@/lib/sms'
+import { getSiteSettings } from '@/lib/site-settings'
+import { normalizeCode, normalizeUsPhone } from '@/lib/validation'
 
 /**
  * Server actions behind the sign-in pages. They replace the supabase.auth.*
@@ -47,13 +50,27 @@ export async function signInAction(email: string, password: string) {
   return { error: null, needsConfirm: false }
 }
 
-export async function signUpAction(input: RegisterInput & { next?: string }) {
+export async function signUpAction(input: RegisterInput & { next?: string; phoneCode?: string }) {
   const needConfirm = confirmationRequired()
   if (needConfirm && !canSendAuthEmail()) {
     return { error: 'Sign-up email is not set up yet. Please contact support.', emailSent: false, signedIn: false }
   }
 
-  const result = await registerAccount(input, { confirmed: !needConfirm })
+  // With texting on, the phone must be proven with the code we texted.
+  let phoneVerified = false
+  if (phoneVerificationEnabled()) {
+    const phone = normalizeUsPhone(input.phone)
+    if (!phone) return { error: 'Enter a valid US phone number.', emailSent: false, signedIn: false }
+    const code = normalizeCode(input.phoneCode)
+    if (!code) return { error: 'Enter the code we texted to your phone.', emailSent: false, signedIn: false }
+    if (!(await checkPhoneCode(phone, code))) {
+      return { error: "That code isn't right or has expired. Send a new one.", emailSent: false, signedIn: false }
+    }
+    phoneVerified = true
+  }
+
+  const { firmSignupsOpen } = await getSiteSettings()
+  const result = await registerAccount(input, { confirmed: !needConfirm, phoneVerified, firmSignupsOpen })
   if (!result.ok) return { error: result.error, emailSent: false, signedIn: false }
 
   if (result.existing) {
@@ -121,4 +138,22 @@ export async function signOutAction() {
 export async function currentUserAction() {
   const user = await getSessionUser()
   return user ? { id: user.id, email: user.email, role: user.role } : null
+}
+
+/** Client IP for rate limits (Vercel sets x-forwarded-for). */
+async function clientIp(): Promise<string | null> {
+  const h = await headers()
+  return h.get('x-forwarded-for')?.split(',')[0]?.trim() || h.get('x-real-ip') || null
+}
+
+/**
+ * Texts a sign-up code. Only when texting is turned on (lib/sms.ts); the
+ * sign-up form hides the code step otherwise.
+ */
+export async function sendPhoneCodeAction(rawPhone: string): Promise<{ error: string | null }> {
+  if (!phoneVerificationEnabled()) return { error: 'Phone codes are not turned on.' }
+  const phone = normalizeUsPhone(rawPhone)
+  if (!phone) return { error: 'Enter a valid US phone number.' }
+  const r = await sendPhoneCode(phone, await clientIp())
+  return { error: r.ok ? null : r.error }
 }

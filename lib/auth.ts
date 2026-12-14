@@ -75,7 +75,7 @@ export async function userForSessionToken(token: string | undefined | null): Pro
        from sessions s
        join users u on u.id = s.user_id
        left join profiles p on p.id = u.id
-      where s.token_hash = $1 and s.expires_at > now()`,
+      where s.token_hash = $1 and s.expires_at > now() and u.disabled_at is null`,
     [hashToken(token)]
   )
 }
@@ -94,11 +94,20 @@ export async function deleteSessionToken(token: string | undefined | null): Prom
   if (isToken(token)) await q(`delete from sessions where token_hash = $1`, [hashToken(token)])
 }
 
+/** Signs a user out everywhere, except (optionally) the session with this token. */
+export async function deleteUserSessions(userId: string, keepToken?: string | null, on?: Querier): Promise<void> {
+  if (isToken(keepToken)) {
+    await q(`delete from sessions where user_id = $1 and token_hash <> $2`, [userId, hashToken(keepToken)], on)
+  } else {
+    await q(`delete from sessions where user_id = $1`, [userId], on)
+  }
+}
+
 // ---------------------------------------------------------------------------
 // One-time links (confirm email, reset password)
 // ---------------------------------------------------------------------------
 
-const TOKEN_TTL_MINUTES = { confirm: 24 * 60, reset: 60 } as const
+const TOKEN_TTL_MINUTES = { confirm: 24 * 60, reset: 60, email_change: 24 * 60 } as const
 type LinkKind = keyof typeof TOKEN_TTL_MINUTES
 
 /** At most this many links of one kind per user per hour. */
@@ -183,6 +192,12 @@ export async function startSession(userId: string): Promise<void> {
   const token = await createSessionToken(userId)
   const store = await cookies()
   store.set(SESSION_COOKIE, token, cookieOptions())
+}
+
+/** The raw token of the current session cookie, if any. */
+export async function currentSessionToken(): Promise<string | null> {
+  const store = await cookies()
+  return store.get(SESSION_COOKIE)?.value ?? null
 }
 
 export async function endSession(): Promise<void> {

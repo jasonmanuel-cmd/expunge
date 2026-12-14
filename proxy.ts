@@ -9,6 +9,9 @@ const PROTECTED_PATHS = [
   '/checkout',
   '/billing',
   '/partner',
+  '/account',
+  '/admin',
+  '/profile',
 ]
 
 // Paths that should redirect to dashboard if already logged in.
@@ -49,6 +52,11 @@ export async function proxy(request: NextRequest) {
     const redirectUrl = new URL('/login', request.url)
     redirectUrl.searchParams.set('redirect', pathname)
     return NextResponse.redirect(redirectUrl)
+  }
+
+  // Admin panel: admins only (each admin page and action checks again).
+  if (pathname.startsWith('/admin') && user && user.role !== 'admin') {
+    return NextResponse.redirect(new URL('/dashboard', request.url))
   }
 
   // Role-based access: partner routes
