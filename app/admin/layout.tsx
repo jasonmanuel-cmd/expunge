@@ -2,6 +2,7 @@ import Link from 'next/link'
 import ExpungeLogo from '@/components/ExpungeLogo'
 import SignOutButton from '@/components/app/SignOutButton'
 import AnnouncementBar from '@/components/app/AnnouncementBar'
+import { getSiteSettings } from '@/lib/site-settings'
 import { requireAdminPage } from './guard'
 import AdminNav from './AdminNav'
 
@@ -9,9 +10,10 @@ export const metadata = { title: 'Admin | Expunge', robots: { index: false, foll
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await requireAdminPage()
+  const site = await getSiteSettings()
   return (
     <div className="min-h-screen bg-[#F5F5F7] text-[#111827]">
-      <AnnouncementBar />
+      <AnnouncementBar text={site.announcement} />
       <header className="bg-white border-b border-[#E5E7EB] px-4 sm:px-8 py-4 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <Link href="/admin"><ExpungeLogo variant="primary" width={140} height={35} /></Link>

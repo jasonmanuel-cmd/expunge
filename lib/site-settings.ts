@@ -1,4 +1,4 @@
-import { q, q1 } from '@/lib/db'
+import { q } from '@/lib/db'
 import { BRAND } from '@/lib/brand'
 
 /**

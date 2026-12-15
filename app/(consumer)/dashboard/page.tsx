@@ -6,6 +6,7 @@ import ExpungeLogo from '@/components/ExpungeLogo'
 import { getUserPlan } from '@/lib/square/subscription'
 import { getSponsoringFirm } from '@/lib/partner/server'
 import AnnouncementBar from '@/components/app/AnnouncementBar'
+import { getSiteSettings } from '@/lib/site-settings'
 import SignOutButton from '@/components/app/SignOutButton'
 
 const STATUS_COLORS: Record<string, string> = {
@@ -63,9 +64,10 @@ export default async function DashboardPage() {
 
   // Effective plan: a client invited by a firm with an active firm plan is
   // covered. Clients never pay Expunge, so there are no upgrade prompts.
-  const [userPlan, firm] = await Promise.all([
+  const [userPlan, firm, site] = await Promise.all([
     getUserPlan(user.id),
     getSponsoringFirm(user.id),
+    getSiteSettings(),
   ])
   const sponsored = userPlan.sponsored
   const notCovered = !userPlan.isActive
@@ -76,7 +78,7 @@ export default async function DashboardPage() {
 
   return (
     <div className="min-h-screen bg-[#F5F5F7] text-[#111827]">
-      <AnnouncementBar />
+      <AnnouncementBar text={site.announcement} />
       {/* Header */}
       <header className="border-b border-[#E5E7EB] px-8 py-4 flex items-center justify-between">
         <Link href="/" className="flex items-center gap-3">

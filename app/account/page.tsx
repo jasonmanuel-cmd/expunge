@@ -60,7 +60,7 @@ export default async function AccountPage({
 
   return (
     <div className="min-h-screen bg-[#F5F5F7] text-[#111827]">
-      <AnnouncementBar />
+      <AnnouncementBar text={settings.announcement} />
       <header className="bg-white border-b border-[#E5E7EB] px-4 sm:px-8 py-4 flex items-center justify-between">
         <Link href={home}><ExpungeLogo variant="primary" width={150} height={38} /></Link>
         <div className="flex items-center gap-4 text-sm">

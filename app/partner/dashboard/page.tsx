@@ -9,6 +9,7 @@ import { getFirmPlanState } from '@/lib/partner/server'
 import FirmSettingsForm from './FirmSettingsForm'
 import RemoveClientButton from './RemoveClientButton'
 import AnnouncementBar from '@/components/app/AnnouncementBar'
+import { getSiteSettings } from '@/lib/site-settings'
 import SignOutButton from '@/components/app/SignOutButton'
 
 const STATUS_COLORS: Record<string, string> = {
@@ -57,7 +58,7 @@ export default async function PartnerDashboardPage() {
     [user.id]
   )
 
-  const { active: planActive, seatLimit } = await getFirmPlanState(user.id)
+  const [{ active: planActive, seatLimit }, site] = await Promise.all([getFirmPlanState(user.id), getSiteSettings()])
 
   const settings = await q1<{ firm_name: string; logo_url: string | null; invite_code: string }>(
     `select firm_name, logo_url, invite_code from partner_settings where partner_id = $1`,
@@ -73,7 +74,7 @@ export default async function PartnerDashboardPage() {
 
   return (
     <div className="min-h-screen bg-[#F5F5F7] text-[#111827]">
-      <AnnouncementBar />
+      <AnnouncementBar text={site.announcement} />
       <header className="border-b border-[#E5E7EB] px-8 py-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <ExpungeLogo variant="primary" width={160} height={40} />
