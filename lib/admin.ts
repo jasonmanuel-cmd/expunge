@@ -212,6 +212,7 @@ export interface AdminFirmRow {
   status: string | null
   client_seats: number | null
   current_period_end: string | null
+  square_subscription_id: string | null
   clients: number
   created_at: string
 }
@@ -231,7 +232,7 @@ export async function listFirms(opts: { search?: string; page?: number }) {
   const total = (await q1<{ n: number }>(`select count(*)::int as n ${from} ${whereSql}`, params))?.n ?? 0
   const rows = await q<AdminFirmRow & Record<string, unknown>>(
     `select p.id, u.email, p.full_name, ps.firm_name, s.plan::text as plan, s.status::text as status,
-            s.client_seats, s.current_period_end, u.created_at,
+            s.client_seats, s.current_period_end, s.square_subscription_id, u.created_at,
             (select count(*)::int from partner_clients where partner_id = p.id) as clients
        ${from} ${whereSql}
       order by u.created_at desc
@@ -421,8 +422,8 @@ export async function adminDeleteUser(adminId: string, targetId: string, typedEm
   const denied = await guard(adminId)
   if (denied) return denied
   if (targetId === adminId) return { ok: false, error: "You can't delete your own account here." }
-  const target = await q1<{ email: string; role: Role; square_subscription_id: string | null }>(
-    `select u.email, coalesce(p.role, 'consumer') as role, s.square_subscription_id
+  const target = await q1<{ email: string; role: Role; square_subscription_id: string | null; sub_status: string | null }>(
+    `select u.email, coalesce(p.role, 'consumer') as role, s.square_subscription_id, s.status::text as sub_status
        from users u left join profiles p on p.id = u.id left join subscriptions s on s.user_id = u.id
       where u.id = $1`,
     [targetId]
@@ -431,10 +432,13 @@ export async function adminDeleteUser(adminId: string, targetId: string, typedEm
   if (normalizeEmail(typedEmail) !== target.email.toLowerCase()) {
     return { ok: false, error: "The email you typed doesn't match this account." }
   }
-  if (target.square_subscription_id) {
+  // A Square subscription that isn't canceled can still charge the card, and
+  // deleting the account would lose the only record of it. A canceled one
+  // keeps its id for history and doesn't block deletion.
+  if (target.square_subscription_id && target.sub_status !== 'canceled') {
     return {
       ok: false,
-      error: 'This account has a Square subscription. Cancel it in Square first, or set its plan to canceled here, then delete.',
+      error: 'This account has a Square subscription that is not canceled. Cancel it in Square first; once its status here shows Canceled, you can delete the account.',
     }
   }
   await tx(async (t) => {

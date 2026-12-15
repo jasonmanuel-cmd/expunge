@@ -248,4 +248,17 @@ describe('account settings', () => {
     const p = await pg.query<{ email: string }>(`select email from profiles where id = $1`, [r.userId])
     expect(p.rows[0].email).toBe('new@example.com')
   })
+
+  it("a link sent to an earlier address can't confirm a later one", async () => {
+    const r = await registerAccount({ ...base, email: 'twice@example.com' }, { confirmed: true })
+    if (!r.ok || r.existing) throw new Error('expected a new account')
+    const first = await requestEmailChange(r.userId, 'mine@example.com', base.password)
+    const second = await requestEmailChange(r.userId, 'notmine@example.com', base.password)
+    if (!first.ok || !first.token || !second.ok || !second.token) throw new Error('expected tokens')
+    // Opening the link that went to the first address does nothing now.
+    expect(await confirmEmailChangeToken(first.token)).toBeNull()
+    expect(await authenticate('twice@example.com', base.password)).toMatchObject({ ok: true })
+    expect(await confirmEmailChangeToken(second.token)).toBe(r.userId)
+    expect(await authenticate('notmine@example.com', base.password)).toMatchObject({ ok: true })
+  })
 })

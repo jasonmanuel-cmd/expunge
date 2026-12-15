@@ -41,7 +41,10 @@ export default async function AdminFirmsPage({
               <tr><td colSpan={5} className="px-4 py-10 text-center text-[#6B7280]">No firms match.</td></tr>
             )}
             {rows.map((f) => {
-              const active = isFirmPlanActive(f.plan, f.status, { periodEnd: f.current_period_end })
+              const active = isFirmPlanActive(f.plan, f.status, {
+                periodEnd: f.current_period_end,
+                squareSubscriptionId: f.square_subscription_id,
+              })
               const limit = resolveSeatLimit(f.client_seats)
               return (
                 <tr key={f.id} className="hover:bg-[#FAFAFA]">

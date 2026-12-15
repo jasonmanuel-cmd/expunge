@@ -289,8 +289,19 @@ export async function requestEmailChange(
   if (user.email.toLowerCase() === email) return { ok: false, error: 'That is already your email address.' }
   const taken = await q1(`select 1 from users where lower(email) = $1`, [email])
   if (taken) return { ok: false, error: 'That email address is already used by another account.' }
-  await q(`update users set pending_email = $2 where id = $1`, [userId, email])
-  const token = await createLinkToken(userId, 'email_change')
+  // Only the newest request's link may work: a link sent to an earlier address
+  // would otherwise confirm whatever pending_email holds now. Retire older
+  // links and save the new address together.
+  const token = await tx(async (t) => {
+    await q(
+      `update auth_tokens set used_at = now() where user_id = $1 and kind = 'email_change' and used_at is null`,
+      [userId],
+      t
+    )
+    const created = await createLinkToken(userId, 'email_change', t)
+    if (created) await q(`update users set pending_email = $2 where id = $1`, [userId, email], t)
+    return created
+  })
   return { ok: true, token, email }
 }
 

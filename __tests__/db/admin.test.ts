@@ -141,6 +141,17 @@ describe('editing accounts', () => {
     const { firmId } = await makeFirm(pg, 'Square Firm', [])
     const firmEmail = (await pg.query<{ email: string }>(`select email from users where id = $1`, [firmId])).rows[0].email
     expect(await adminDeleteUser(admin, firmId, firmEmail)).toMatchObject({ ok: false, error: expect.stringMatching(/Square/) })
+    // Once the Square subscription is canceled (the id stays for history), it can be deleted.
+    await pg.query(`update subscriptions set status = 'canceled' where user_id = $1`, [firmId])
+    expect(await adminDeleteUser(admin, firmId, firmEmail)).toEqual({ ok: true })
+  })
+
+  it('the firms list counts a Square-billed firm as active past its saved period end, like sign-in checks do', async () => {
+    const { firmId } = await makeFirm(pg, 'Lapsed Date Firm', [])
+    await pg.query(`update subscriptions set current_period_end = now() - interval '3 days' where user_id = $1`, [firmId])
+    const row = (await listFirms({ search: 'lapsed date' })).rows[0]
+    expect(row.square_subscription_id).toBeTruthy()
+    expect((await getFirmPlanState(firmId)).active).toBe(true)
   })
 
   it('a reset link is emailed, never shown', async () => {
