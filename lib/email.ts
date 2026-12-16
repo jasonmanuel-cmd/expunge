@@ -123,3 +123,23 @@ export async function sendPasswordResetEmail(to: string, link: string): Promise<
     return false
   }
 }
+
+export async function sendEmailChangeEmail(to: string, link: string): Promise<boolean> {
+  if (!isConfigured()) return false
+  try {
+    const { error } = await resend!.emails.send({
+      from: FROM,
+      to,
+      subject: `Confirm your new ${BRAND.name} email address`,
+      text: `Someone asked to use this address for a ${BRAND.name} account.\n\nConfirm it here:\n${link}\n\nUntil you do, the account keeps its old email address. This link works once and expires in 24 hours. If you didn't ask for this, you can ignore this email.\n\n— ${BRAND.name}`,
+    })
+    if (error) {
+      console.error('[Email] Email-change email rejected:', error)
+      return false
+    }
+    return true
+  } catch (err) {
+    console.error('[Email] Failed to send email-change email:', err)
+    return false
+  }
+}

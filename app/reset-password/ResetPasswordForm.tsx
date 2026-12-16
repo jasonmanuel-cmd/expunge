@@ -3,6 +3,8 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { resetPasswordAction } from '@/app/(auth)/actions'
 import ExpungeLogo from '@/components/ExpungeLogo'
+import PasswordChecklist from '@/components/app/PasswordChecklist'
+import { passwordError } from '@/lib/validation'
 
 const BAD_LINK = 'This password reset link is invalid or has expired. Please request a new one.'
 
@@ -18,8 +20,9 @@ export default function ResetPasswordForm({ token }: { token: string }) {
     e.preventDefault()
     setError('')
 
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters.')
+    const problem = passwordError(password)
+    if (problem) {
+      setError(problem)
       return
     }
 
@@ -100,8 +103,9 @@ export default function ResetPasswordForm({ token }: { token: string }) {
                 required
                 minLength={8}
                 className="w-full bg-white border border-[#D1D5DB] rounded-lg px-4 py-3 text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#F97316] focus:ring-1 focus:ring-[#F97316] transition"
-                placeholder="Min 8 characters"
+                autoComplete="new-password"
               />
+              <div className="mt-2"><PasswordChecklist password={password} /></div>
             </div>
             <div>
               <label className="block text-sm text-[#374151] mb-1.5">Confirm new password</label>

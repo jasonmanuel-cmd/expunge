@@ -3,7 +3,7 @@ import Link from 'next/link'
 import SiteNav from '@/components/marketing/SiteNav'
 import SiteFooter from '@/components/marketing/SiteFooter'
 import { Icon, Check, ICONS } from '@/components/marketing/icons'
-import { BRAND } from '@/lib/brand'
+import { getSiteSettings } from '@/lib/site-settings'
 import DemoRequestForm from './DemoRequestForm'
 
 export const metadata: Metadata = {
@@ -19,6 +19,7 @@ export default async function DemoPage({
   const raw = (await searchParams).interest
   const value = Array.isArray(raw) ? raw[0] : raw
   const interest = value === 'license' || value === 'seats' ? value : 'demo'
+  const { salesEmail } = await getSiteSettings()
   return (
     <main className="min-h-screen bg-white flex flex-col text-[#0D1B2E]">
       <SiteNav />
@@ -58,7 +59,7 @@ export default async function DemoPage({
             </ul>
             <div className="mt-10 rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-sm text-white/60">
               Rather email? Write to{' '}
-              <a href={`mailto:${BRAND.salesEmail}`} className="font-semibold text-white underline underline-offset-2">{BRAND.salesEmail}</a>.
+              <a href={`mailto:${salesEmail}`} className="font-semibold text-white underline underline-offset-2">{salesEmail}</a>.
               <div className="mt-3">
                 Ready now? <Link href="/register?plan=partner&role=partner" className="font-semibold text-[#FB923C] hover:text-[#FDBA74]">Start your firm plan</Link>.
               </div>
@@ -77,7 +78,7 @@ export default async function DemoPage({
                 </div>
                 <div className="text-lg font-bold">{interest === 'seats' ? 'Request more seats' : interest === 'license' ? 'Request license terms' : 'Request a walkthrough'}</div>
               </div>
-              <DemoRequestForm to={BRAND.salesEmail} initialInterest={interest} />
+              <DemoRequestForm to={salesEmail} initialInterest={interest} />
             </div>
           </div>
         </div>

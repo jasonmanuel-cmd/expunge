@@ -44,10 +44,14 @@ export async function updateMyProfileAction(input: Partial<MyProfile>): Promise<
   const ssn = clean(input.ssn_last4, 4)
   if (ssn && !/^\d{4}$/.test(ssn)) return { error: 'SSN last 4 must be 4 digits.' }
 
+  // Keep first/last name in step with the single name field on this page.
+  const fullName = clean(input.full_name, 120)
+  const [firstName, ...rest] = (fullName ?? '').split(/\s+/)
   await update(
     'profiles',
     {
-      full_name: clean(input.full_name, 120),
+      full_name: fullName,
+      ...(fullName ? { first_name: firstName, last_name: rest.join(' ') || null } : {}),
       address_line1: clean(input.address_line1),
       address_line2: clean(input.address_line2),
       city: clean(input.city, 100),

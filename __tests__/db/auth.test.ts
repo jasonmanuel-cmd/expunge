@@ -12,8 +12,12 @@ vi.mock('next/headers', () => ({
 }))
 
 import {
+  ACCOUNT_DISABLED,
   authenticate,
   BAD_LOGIN,
+  changePassword,
+  confirmEmailChangeToken,
+  requestEmailChange,
   confirmEmailToken,
   registerAccount,
   resetPasswordWithToken,
@@ -27,7 +31,13 @@ beforeAll(async () => {
 })
 beforeEach(() => cookieJar.clear())
 
-const base = { password: 'correct-horse-9', fullName: 'Test Person', role: 'consumer' as const }
+const base = {
+  password: 'Correct-Horse-9!',
+  firstName: 'Test',
+  lastName: 'Person',
+  phone: '(661) 555-0123',
+  role: 'consumer' as const,
+}
 
 describe('registerAccount', () => {
   it('creates the user, profile and free subscription in one go', async () => {
@@ -42,6 +52,48 @@ describe('registerAccount', () => {
       )
     ).rows[0]
     expect(row).toEqual({ email: 'new.person@example.com', role: 'consumer', plan: 'free' })
+    const p = (
+      await pg.query<{ first_name: string; last_name: string; full_name: string; phone: string; phone_verified_at: string | null }>(
+        `select first_name, last_name, full_name, phone, phone_verified_at from profiles where id = $1`,
+        [r.userId]
+      )
+    ).rows[0]
+    expect(p).toMatchObject({ first_name: 'Test', last_name: 'Person', full_name: 'Test Person', phone: '+16615550123', phone_verified_at: null })
+  })
+
+  it('requires first name, last name, a US phone and a strong password', async () => {
+    const tries: Array<[Partial<typeof base>, RegExp]> = [
+      [{ firstName: '' }, /first name/],
+      [{ lastName: '  ' }, /last name/],
+      [{ phone: '555-0123' }, /phone/],
+      [{ phone: '+44 20 7946 0958' }, /phone/],
+      [{ password: 'alllowercase1!' }, /capital/],
+      [{ password: 'NoSpecialChar1' }, /special/],
+      [{ password: 'Sh0rt!' }, /8 characters/],
+    ]
+    for (const [change, msg] of tries) {
+      const r = await registerAccount({ ...base, email: 'rules@example.com', ...change }, { confirmed: true })
+      expect(r.ok).toBe(false)
+      expect(r.ok ? '' : r.error.toLowerCase()).toMatch(msg)
+    }
+  })
+
+  it('marks the phone verified only when the texted code was checked', async () => {
+    const r = await registerAccount({ ...base, email: 'texted@example.com' }, { confirmed: true, phoneVerified: true })
+    if (!r.ok || r.existing) throw new Error('expected a new account')
+    const p = await pg.query<{ phone_verified_at: string | null }>(`select phone_verified_at from profiles where id = $1`, [r.userId])
+    expect(p.rows[0].phone_verified_at).toBeTruthy()
+  })
+
+  it('refuses new firms while sign-ups are closed but still lets invited clients join', async () => {
+    const firm = await makeFirm(pg, 'Closed Firm', [])
+    const f = await registerAccount({ ...base, email: 'closedfirm@example.com', role: 'partner' }, { confirmed: true, firmSignupsOpen: false })
+    expect(f.ok).toBe(false)
+    const c = await registerAccount(
+      { ...base, email: 'closedclient@example.com', inviteCode: firm.code },
+      { confirmed: true, firmSignupsOpen: false }
+    )
+    expect(c.ok).toBe(true)
   })
 
   it('links an invited client to the firm that owns the code', async () => {
@@ -69,9 +121,9 @@ describe('registerAccount', () => {
   })
 
   it('a taken email changes nothing and gives the same answer', async () => {
-    const r = await registerAccount({ ...base, email: 'NEW.person@example.com', password: 'different-pass-1' }, { confirmed: true })
+    const r = await registerAccount({ ...base, email: 'NEW.person@example.com', password: 'Different-Pass-1!' }, { confirmed: true })
     expect(r.ok && r.existing).toBe(true)
-    expect(await authenticate('new.person@example.com', 'correct-horse-9')).toMatchObject({ ok: true })
+    expect(await authenticate('new.person@example.com', base.password)).toMatchObject({ ok: true })
   })
 })
 
@@ -114,14 +166,14 @@ describe('password reset', () => {
     const oldSession = await createSessionToken(r.userId)
 
     const confirm = await createLinkToken(r.userId, 'confirm')
-    expect((await resetPasswordWithToken(confirm, 'brand-new-pass-1')).ok).toBe(false)
+    expect((await resetPasswordWithToken(confirm, 'Brand-New-Pass-1!')).ok).toBe(false)
 
     const reset = await createLinkToken(r.userId, 'reset')
-    expect((await resetPasswordWithToken(reset, 'brand-new-pass-1')).ok).toBe(true)
-    expect((await resetPasswordWithToken(reset, 'another-pass-22')).ok).toBe(false)
+    expect((await resetPasswordWithToken(reset, 'Brand-New-Pass-1!')).ok).toBe(true)
+    expect((await resetPasswordWithToken(reset, 'Another-Pass-22!')).ok).toBe(false)
 
     expect(await userForSessionToken(oldSession)).toBeNull()
-    expect(await authenticate('reset@example.com', 'brand-new-pass-1')).toMatchObject({ ok: true })
+    expect(await authenticate('reset@example.com', 'Brand-New-Pass-1!')).toMatchObject({ ok: true })
     expect(await authenticate('reset@example.com', base.password)).toMatchObject({ ok: false })
   })
 
@@ -150,5 +202,63 @@ describe('sessions', () => {
     const token = await createSessionToken(r.userId)
     await pg.query(`update sessions set expires_at = now() - interval '1 minute' where user_id = $1`, [r.userId])
     expect(await userForSessionToken(token)).toBeNull()
+  })
+})
+
+describe('turned-off accounts', () => {
+  it("can't sign in and lose their sessions", async () => {
+    const r = await registerAccount({ ...base, email: 'off@example.com' }, { confirmed: true })
+    if (!r.ok || r.existing) throw new Error('expected a new account')
+    const token = await createSessionToken(r.userId)
+    await pg.query(`update users set disabled_at = now() where id = $1`, [r.userId])
+    expect(await userForSessionToken(token)).toBeNull()
+    expect(await authenticate('off@example.com', base.password)).toEqual({ ok: false, error: ACCOUNT_DISABLED })
+    // A wrong password still gets the generic answer.
+    expect(await authenticate('off@example.com', 'Wrong-Pass-1!')).toEqual({ ok: false, error: BAD_LOGIN })
+  })
+})
+
+describe('account settings', () => {
+  it('changes the password only with the current one, and signs out other devices', async () => {
+    const r = await registerAccount({ ...base, email: 'change@example.com' }, { confirmed: true })
+    if (!r.ok || r.existing) throw new Error('expected a new account')
+    const here = await createSessionToken(r.userId)
+    const elsewhere = await createSessionToken(r.userId)
+    expect(await changePassword(r.userId, 'Wrong-Pass-1!', 'Newer-Pass-2@', here)).toMatchObject({ ok: false })
+    expect(await changePassword(r.userId, base.password, 'weak', here)).toMatchObject({ ok: false })
+    expect(await changePassword(r.userId, base.password, 'Newer-Pass-2@', here)).toEqual({ ok: true })
+    expect(await userForSessionToken(here)).not.toBeNull()
+    expect(await userForSessionToken(elsewhere)).toBeNull()
+    expect(await authenticate('change@example.com', 'Newer-Pass-2@')).toMatchObject({ ok: true })
+  })
+
+  it('changes the email only after the link to the new address is opened', async () => {
+    const r = await registerAccount({ ...base, email: 'old@example.com' }, { confirmed: true })
+    if (!r.ok || r.existing) throw new Error('expected a new account')
+    await registerAccount({ ...base, email: 'taken@example.com' }, { confirmed: true })
+    expect(await requestEmailChange(r.userId, 'taken@example.com', base.password)).toMatchObject({ ok: false })
+    expect(await requestEmailChange(r.userId, 'new@example.com', 'Wrong-Pass-1!')).toMatchObject({ ok: false })
+
+    const req = await requestEmailChange(r.userId, 'New@Example.com', base.password)
+    if (!req.ok || !req.token) throw new Error('expected a token')
+    expect(await authenticate('old@example.com', base.password)).toMatchObject({ ok: true })
+    expect(await confirmEmailChangeToken(req.token)).toBe(r.userId)
+    expect(await confirmEmailChangeToken(req.token)).toBeNull()
+    expect(await authenticate('new@example.com', base.password)).toMatchObject({ ok: true })
+    const p = await pg.query<{ email: string }>(`select email from profiles where id = $1`, [r.userId])
+    expect(p.rows[0].email).toBe('new@example.com')
+  })
+
+  it("a link sent to an earlier address can't confirm a later one", async () => {
+    const r = await registerAccount({ ...base, email: 'twice@example.com' }, { confirmed: true })
+    if (!r.ok || r.existing) throw new Error('expected a new account')
+    const first = await requestEmailChange(r.userId, 'mine@example.com', base.password)
+    const second = await requestEmailChange(r.userId, 'notmine@example.com', base.password)
+    if (!first.ok || !first.token || !second.ok || !second.token) throw new Error('expected tokens')
+    // Opening the link that went to the first address does nothing now.
+    expect(await confirmEmailChangeToken(first.token)).toBeNull()
+    expect(await authenticate('twice@example.com', base.password)).toMatchObject({ ok: true })
+    expect(await confirmEmailChangeToken(second.token)).toBe(r.userId)
+    expect(await authenticate('notmine@example.com', base.password)).toMatchObject({ ok: true })
   })
 })

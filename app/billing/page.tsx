@@ -1,4 +1,4 @@
-import { BRAND } from '@/lib/brand'
+import { getSiteSettings } from '@/lib/site-settings'
 import { getSessionUser } from '@/lib/auth'
 import { q1 } from '@/lib/db'
 import { redirect } from 'next/navigation'
@@ -32,7 +32,7 @@ export default async function BillingPage() {
   const user = await getSessionUser()
   if (!user) redirect('/login')
 
-  const [profile, sub] = await Promise.all([
+  const [profile, sub, site] = await Promise.all([
     q1<{ role: string }>(`select role from profiles where id = $1`, [user.id]),
     q1<{
       plan: string
@@ -41,6 +41,7 @@ export default async function BillingPage() {
       square_subscription_id: string | null
       cancel_at_period_end: boolean | null
     }>(`select *, plan::text as plan, status::text as status from subscriptions where user_id = $1`, [user.id]),
+    getSiteSettings(),
   ])
 
   const isFirm = profile?.role === 'partner' || profile?.role === 'admin'
@@ -153,7 +154,7 @@ export default async function BillingPage() {
         )}
 
         <div className="text-xs text-[#6B7280] text-center">
-          Questions? Contact us at <span className="text-slate-500">{BRAND.supportEmail}</span>
+          Questions? Contact us at <span className="text-slate-500">{site.supportEmail}</span>
         </div>
       </div>
     </div>

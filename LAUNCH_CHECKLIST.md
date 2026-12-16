@@ -17,6 +17,24 @@ Expunge's own (`lib/auth.ts`). To switch over:
 
 Everything below that mentions Supabase is history from before the move.
 
+## Admin panel, account settings, stricter sign-up (Dec 2026)
+
+1. **Run `db/migrations/011_admin_account_signup.sql` on Neon first**, then
+   deploy. It only adds columns and tables. The new code reads
+   `users.disabled_at` at every sign-in, so deploying before the migration
+   breaks sign-in.
+2. Admin panel is at `/admin` (accounts whose `profiles.role` is `admin`).
+   Every change made there is listed under Admin > Activity log.
+3. Sign-up now requires first name, last name, email, a US mobile number and a
+   password with 8+ characters, a capital, a lowercase letter, a number and a
+   special character. Existing accounts keep their passwords; the rules apply
+   to new passwords.
+4. Texted phone codes are **off** until these are set in Vercel (then redeploy):
+   `PHONE_VERIFICATION=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,
+   `TWILIO_VERIFY_SERVICE_SID` (a Twilio Verify service). While off, phones
+   are saved and shown as unverified. Each text costs money; sends are limited
+   to 3 per number per 10 minutes, 8 per number per day and 10 per IP per hour.
+
 Production URL: https://expunge-tau.vercel.app
 Supabase Project: axzepqtovatvxhnaupgf (the project `.env.local` actually points at)
 Vercel Project: expunge
